@@ -22,6 +22,46 @@ WhatsApp voice note -> speech-to-text -> LLM extraction into a fixed schema
                     -> ledger (SQLite) -> reply with the confirmed entry
 ```
 
+## View the web frontend
+
+The current frontend is on the `feat/premium-web-frontend` branch:
+
+[Open the frontend branch on GitHub](https://github.com/Zura-Hack/TradeSabi/tree/feat/premium-web-frontend)
+
+### Run it locally
+
+**Requirements:** Node.js 18.18 or newer and npm.
+
+1. Clone the frontend branch:
+
+   ```bash
+   git clone --branch feat/premium-web-frontend https://github.com/Zura-Hack/TradeSabi.git
+   ```
+
+2. Enter the project folder:
+
+   ```bash
+   cd TradeSabi
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+4. Start the development server:
+
+   ```bash
+   npm run dev
+   ```
+
+5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+To stop the server, press `Ctrl + C` in the terminal.
+
+**Frontend status:** This is an early, frontend-only preview. Dashboard figures and transactions are sample data; the voice workflow is a UI preview and is not yet connected to WhatsApp, AI processing, or a live database.
+
 ## Status
 
 Built during [Zura Hack: Beta Edition](https://zura.com.ng) (7–20 Dec 2026), AI and agents track.
