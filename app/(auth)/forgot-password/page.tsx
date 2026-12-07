@@ -2,11 +2,14 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowLeft, CheckCircle2, Mail, Send } from 'lucide-react';
+import { useDb } from '@/lib/store';
+import { deviceKind } from '@/lib/analytics';
 import { Field } from '@/components/ui';
 
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
 export default function ForgotPasswordPage() {
+  const { actions } = useDb();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
@@ -16,6 +19,10 @@ export default function ForgotPasswordPage() {
     if (!emailOk(email)) { setError('Enter a valid email address.'); return; }
     setError('');
     // Demo only: nothing is emailed. We just acknowledge the request honestly.
+    actions.recordAuthEvent({
+      kind: 'password_forgot', email: email.trim(), method: 'password', success: true,
+      device: deviceKind(), source: 'forgot_password_page',
+    });
     setSent(true);
   };
 

@@ -5,7 +5,8 @@ import {
   Monitor, Moon, Plug, RotateCcw, Save, Sun, User as UserIcon, Wallet,
 } from 'lucide-react';
 import { useDb } from '@/lib/store';
-import { download, fmtDate, naira, todayISO } from '@/lib/format';
+import { authSummary, averageSessionMinutes, loginSeries, profileCompleteness } from '@/lib/analytics';
+import { download, fmtDate, fmtDateTime, naira, todayISO } from '@/lib/format';
 import type { Business } from '@/lib/types';
 import { Card, Confirm, Field, PageHead } from '@/components/ui';
 
@@ -52,11 +53,20 @@ export default function SettingsPage() {
   const [biz, setBiz] = useState<Business>(db.business);
   const [bizDirty, setBizDirty] = useState(false);
   const [bizErr, setBizErr] = useState<{ name?: string; phone?: string }>({});
-  const [acc, setAcc] = useState({ name: db.user.name, email: db.user.email });
+  const [acc, setAcc] = useState({
+    name: db.user.name, email: db.user.email, phone: db.user.phone ?? '', location: db.user.location ?? '',
+  });
   const [accErr, setAccErr] = useState<{ name?: string; email?: string }>({});
   // Sync the draft with saved values, but never clobber edits in progress.
   useEffect(() => { if (!bizDirty) setBiz(db.business); }, [db.business, bizDirty]);
-  useEffect(() => setAcc({ name: db.user.name, email: db.user.email }), [db.user]);
+  useEffect(() => setAcc({
+    name: db.user.name, email: db.user.email, phone: db.user.phone ?? '', location: db.user.location ?? '',
+  }), [db.user]);
+
+  const usage = authSummary(db);
+  const completeness = profileCompleteness(db.user);
+  const avgSession = averageSessionMinutes(db);
+  const trend = loginSeries(db, 7);
 
   const saveBusiness = () => {
     const e: typeof bizErr = {};
@@ -75,7 +85,10 @@ export default function SettingsPage() {
     if (!emailOk(acc.email)) e.email = 'Enter a valid email address.';
     setAccErr(e);
     if (Object.keys(e).length) return;
-    actions.updateUser({ name: acc.name.trim(), email: acc.email.trim() });
+    actions.updateUser({
+      name: acc.name.trim(), email: acc.email.trim(),
+      phone: acc.phone.trim() || undefined, location: acc.location.trim() || undefined,
+    });
     actions.toast('Account details saved');
   };
 
@@ -272,8 +285,19 @@ export default function SettingsPage() {
                 <input className="input" type="email" value={acc.email} aria-invalid={!!accErr.email}
                   onChange={e => setAcc({ ...acc, email: e.target.value })} />
               </Field>
+              <Field label="Phone" hint="Optional. Used on receipts and reminders.">
+                <input className="input" value={acc.phone}
+                  onChange={e => setAcc({ ...acc, phone: e.target.value })} />
+              </Field>
+              <Field label="Location" hint="Optional. Lets reports compare performance by area.">
+                <input className="input" value={acc.location}
+                  onChange={e => setAcc({ ...acc, location: e.target.value })} />
+              </Field>
               <Field label="Role" hint="Roles arrive when real accounts are added.">
                 <input className="input" value={db.user.role} readOnly disabled />
+              </Field>
+              <Field label="Last sign in" hint="Read from the local auth log, not a server.">
+                <input className="input" value={db.user.lastLoginAt ? fmtDateTime(db.user.lastLoginAt) : 'Never'} readOnly disabled />
               </Field>
             </div>
             <button className="btn btn-primary" onClick={saveAccount}><Save size={15} /> Save account</button>
@@ -339,6 +363,33 @@ export default function SettingsPage() {
               </div>
               <button className="btn btn-secondary" onClick={exportData}><Download size={15} /> Export JSON</button>
             </div>
+          </Card>
+
+          <Card pad>
+            <div className="card-head" style={{ padding: '0 0 16px', borderBottom: '1px solid var(--border)', marginBottom: 18 }}>
+              <div><h2>Usage &amp; login analytics</h2><p>Computed from the local auth log — the shape a backend can keep.</p></div>
+            </div>
+            {([
+              ['Successful sign ins', String(usage.logins)],
+              ['Failed attempts', String(usage.failedLogins)],
+              ['Success rate', `${usage.successRate}%`],
+              ['Active days', String(usage.activeDays)],
+              ['Current streak', `${usage.streakDays} day${usage.streakDays === 1 ? '' : 's'}`],
+              ['Average session', `${avgSession} min`],
+              ['Known accounts', String(usage.uniqueEmails)],
+              ['Profile completeness', `${completeness.score}%`],
+            ] as [string, string][]).map(([label, value]) => (
+              <div key={label} className="row-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                <span className="small">{label}</span>
+                <b className="small">{value}</b>
+              </div>
+            ))}
+            <p className="tiny muted" style={{ margin: '12px 0 0' }}>
+              Last 7 days: {trend.reduce((a, p) => a + p.logins, 0)} sign in(s).
+              {completeness.missing.length > 0
+                ? ` Add ${completeness.missing.join(', ')} to complete the profile.`
+                : ' Your profile is complete.'}
+            </p>
           </Card>
 
           <Card pad>

@@ -1,7 +1,51 @@
-import type { Db } from './types';
+import type { AuthEvent, Db, User } from './types';
 import { buildSeed } from './seed';
 
 const KEY = 'tradesabi.db.v1';
+
+/** Bump when the persisted shape changes and add a step to `migrate`. */
+export const DB_VERSION = 3;
+
+type LegacyUser = Omit<User, 'id' | 'createdAt' | 'loginCount'> &
+  Partial<Pick<User, 'id' | 'createdAt' | 'lastLoginAt' | 'loginCount'>>;
+
+type LegacyDb = Omit<Db, 'version' | 'user' | 'authEvents'> & {
+  version: number;
+  user: LegacyUser;
+  authEvents?: AuthEvent[];
+};
+
+/**
+ * Upgrade an older saved workspace in place so existing traders keep their
+ * books. Migration is pure: it returns a new object and never touches storage.
+ */
+export function migrate(input: Db): Db {
+  if (input.version >= DB_VERSION) return input;
+
+  const legacy = input as unknown as LegacyDb;
+  const { user: oldUser, authEvents = [], ...rest } = legacy;
+  const logins = authEvents.filter(e => e.kind === 'login' && e.success).length;
+
+  const user: User = {
+    id: oldUser.id ?? 'USR-001',
+    name: oldUser.name,
+    email: oldUser.email,
+    role: oldUser.role,
+    phone: oldUser.phone,
+    location: oldUser.location,
+    timezone: oldUser.timezone ?? 'Africa/Lagos',
+    createdAt: oldUser.createdAt ?? new Date().toISOString(),
+    lastLoginAt: oldUser.lastLoginAt,
+    loginCount: oldUser.loginCount ?? logins,
+  };
+
+  return {
+    ...(rest as unknown as Omit<Db, 'version' | 'user' | 'authEvents'>),
+    version: DB_VERSION,
+    user,
+    authEvents,
+  };
+}
 
 /**
  * Demo repository. Everything is stored in localStorage.
@@ -21,8 +65,10 @@ export const demoRepo: TradeSabiRepo = {
     try {
       const raw = window.localStorage.getItem(KEY);
       if (!raw) return null;
-      const db = JSON.parse(raw) as Db;
-      return db?.version === 2 ? db : null;
+      const saved = JSON.parse(raw) as Db;
+      if (!saved || typeof saved.version !== 'number') return null;
+      const db = migrate(saved);
+      return db.version === DB_VERSION ? db : null;
     } catch {
       return null;
     }

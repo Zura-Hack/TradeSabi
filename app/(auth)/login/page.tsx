@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, LogIn } from 'lucide-react';
 import { useDb } from '@/lib/store';
+import { deviceKind } from '@/lib/analytics';
 import { Field } from '@/components/ui';
 
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
@@ -24,10 +25,21 @@ export default function LoginPage() {
     if (!emailOk(email)) next.email = 'Enter a valid email address.';
     if (password.length < 6) next.password = 'Password must be at least 6 characters.';
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) {
+      actions.recordAuthEvent({
+        kind: 'failed_login', email: email.trim(), method: 'password', success: false,
+        device: deviceKind(), source: 'login_page',
+        reason: next.password ? 'invalid_password' : 'invalid_email',
+      });
+      return;
+    }
 
-    // Demo only: no server, no session token — we just remember the email locally.
-    actions.updateUser({ email: email.trim() });
+    // Demo only: no server, no session token — the sign in is written to the
+    // local auth log so login activity can be analysed later.
+    actions.recordAuthEvent({
+      kind: 'login', email: email.trim(), method: 'password', success: true,
+      device: deviceKind(), source: 'login_page',
+    });
     actions.toast('Signed in — demo mode');
     router.push('/');
   };

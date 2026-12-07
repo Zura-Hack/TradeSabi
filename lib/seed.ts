@@ -1,4 +1,4 @@
-import type { Db, Transaction, Line } from './types';
+import type { AuthEvent, Db, Transaction, Line } from './types';
 import { daysAgo, uid } from './format';
 
 let s = 42;
@@ -139,9 +139,43 @@ export function buildSeed(): Db {
     }
   });
 
+  // Seeded sign-in history so the login/user analytics have a trend to read.
+  const DEMO_EMAIL = 'olayinkaawal00@gmail.com';
+  const authEvents: AuthEvent[] = [
+    {
+      id: 'AU-900', kind: 'signup', email: DEMO_EMAIL, userId: 'USR-001',
+      method: 'demo', success: true, at: at(30, 8), device: 'mobile', source: 'signup_page',
+    },
+  ];
+  const loginDays = [29, 27, 24, 21, 18, 17, 15, 14, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 2, 2, 1, 1, 0, 0];
+  loginDays.forEach((d, i) => {
+    authEvents.push({
+      id: `AU-${1000 + i}`,
+      kind: i % 8 === 7 ? 'logout' : 'login',
+      email: DEMO_EMAIL,
+      userId: 'USR-001',
+      method: 'password',
+      success: true,
+      at: at(d, [7, 8, 9, 12, 17, 19, 21][i % 7]),
+      device: i % 3 === 0 ? 'desktop' : 'mobile',
+      source: 'login_page',
+    });
+  });
+  authEvents.push({
+    id: 'AU-950', kind: 'failed_login', email: DEMO_EMAIL, userId: 'USR-001',
+    method: 'password', success: false, at: at(12, 20), device: 'mobile',
+    source: 'login_page', reason: 'invalid_password',
+  });
+  authEvents.sort((a, b) => b.at.localeCompare(a.at));
+
   return {
-    version: 2,
-    user: { name: 'Lawal Olayinka Awal', email: 'olayinkaawal00@gmail.com', role: 'Owner' },
+    version: 3,
+    user: {
+      id: 'USR-001', name: 'Lawal Olayinka Awal', email: DEMO_EMAIL, role: 'Owner',
+      phone: '0803 123 4567', location: 'Ilorin, Kwara State', timezone: 'Africa/Lagos',
+      createdAt: at(30, 8), lastLoginAt: at(0, 8),
+      loginCount: loginDays.filter((_, i) => i % 8 !== 7).length,
+    },
     business: {
       name: 'Awal Stores', type: 'General provisions', phone: '0803 123 4567',
       address: '12 Adeta Road, Ilorin, Kwara State', currency: 'NGN',
@@ -181,6 +215,7 @@ export function buildSeed(): Db {
       { id: uid('NT'), type: 'debt', title: 'Overdue balance', body: 'Chidi Okafor owes ₦78,000 — 6 days old.', at: at(2, 10), read: true },
       { id: uid('NT'), type: 'system', title: 'Welcome to TradeSabi', body: 'Your demo workspace is ready. All data here is sample data.', at: at(6, 8), read: true },
     ],
+    authEvents,
     onboarded: true,
   };
 }

@@ -70,9 +70,10 @@ Without `LLM_API_KEY` the extractor falls back to a rule-based parser, so the de
 lib/types.ts      data model — money is integer naira everywhere
 lib/format.ts     naira/date formatting, CSV download, ids, growth
 lib/seed.ts       deterministic demo data
-lib/services.ts   TradeSabiRepo: load/save/reset behind one interface (localStorage today, Supabase later)
-lib/store.tsx     React context + actions; the only place that writes
+lib/services.ts   TradeSabiRepo: load/save/reset behind one interface (localStorage today, Supabase later) + Db migrations
+lib/store.tsx     React context + actions; the only place that writes, including recordAuthEvent
 lib/selectors.ts  all derived figures (KPIs, debts, series, best sellers, search)
+lib/analytics.ts  login/user analysis over the append-only auth event log (see docs/analytics.md)
 components/       AppShell, theme provider, UI primitives
 app/(app)/        authenticated application screens
 app/(auth)/       welcome, auth and onboarding

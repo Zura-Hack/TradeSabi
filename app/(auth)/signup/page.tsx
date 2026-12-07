@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, UserPlus } from 'lucide-react';
 import { useDb } from '@/lib/store';
+import { deviceKind } from '@/lib/analytics';
 import { Field } from '@/components/ui';
 
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
@@ -33,6 +34,10 @@ export default function SignupPage() {
     // Demo only: saves the details to localStorage and moves on to onboarding.
     actions.updateUser({ name: form.name.trim(), email: form.email.trim() });
     actions.updateBusiness({ name: form.business.trim() });
+    actions.recordAuthEvent({
+      kind: 'signup', email: form.email.trim(), method: 'demo', success: true,
+      device: deviceKind(), source: 'signup_page',
+    });
     actions.toast('Account details saved — demo only');
     router.push('/setup');
   };

@@ -2,9 +2,12 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { useDb } from '@/lib/store';
+import { deviceKind } from '@/lib/analytics';
 import { Field } from '@/components/ui';
 
 export default function ResetPasswordPage() {
+  const { db, actions } = useDb();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
@@ -19,6 +22,10 @@ export default function ResetPasswordPage() {
     setErrors(next);
     if (Object.keys(next).length) return;
     // Demo only: the new password is not saved anywhere — there is no server account.
+    actions.recordAuthEvent({
+      kind: 'password_reset', email: db.user.email, userId: db.user.id,
+      method: 'password', success: true, device: deviceKind(), source: 'reset_password_page',
+    });
     setDone(true);
   };
 

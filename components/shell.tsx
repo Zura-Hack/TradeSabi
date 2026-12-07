@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bell, Bot, Boxes, ChevronRight, FileBarChart, HandCoins, LayoutDashboard, Menu, Mic,
+  Bell, Bot, Boxes, ChevronRight, FileBarChart, HandCoins, LayoutDashboard, LogOut, Menu, Mic,
   Package, Plus, Search, Settings as Cog, ShoppingBag, Truck, Users, Wallet, X,
 } from 'lucide-react';
 import { useDb } from '@/lib/store';
@@ -32,7 +32,8 @@ const NAV: { label: string; items: { href: string; label: string; icon: React.El
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { db } = useDb();
+  const router = useRouter();
+  const { db, actions } = useDb();
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const awaiting = awaitingVoice(db).length;
@@ -95,6 +96,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="small strong truncate">{db.user.name}</div>
               <div className="tiny muted truncate">{db.user.role} account</div>
             </div>
+            <button className="icon-btn" aria-label="Sign out" title="Sign out"
+              onClick={() => {
+                actions.signOut();
+                actions.toast('Signed out — demo mode');
+                router.push('/login');
+              }}>
+              <LogOut size={15} />
+            </button>
           </div>
         </div>
       </aside>

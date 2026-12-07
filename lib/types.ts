@@ -104,7 +104,53 @@ export interface Settings {
   notify: { lowStock: boolean; debts: boolean; voice: boolean; payments: boolean };
 }
 
-export interface User { name: string; email: string; role: string; }
+/**
+ * A person using a workspace. Keep the identifying fields on the user and the
+ * activity in `authEvents` — that split lets reports join "who" to "what
+ * happened" without scanning free text.
+ */
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  phone?: string;
+  location?: string;
+  timezone: string; // IANA name, e.g. Africa/Lagos
+  createdAt: string;
+  lastLoginAt?: string;
+  loginCount: number;
+}
+
+export type AuthEventKind =
+  | 'signup'
+  | 'login'
+  | 'failed_login'
+  | 'logout'
+  | 'password_forgot'
+  | 'password_reset';
+
+export type AuthMethod = 'password' | 'demo' | 'session';
+
+export type DeviceKind = 'mobile' | 'tablet' | 'desktop';
+
+/**
+ * Append-only auth log. Every sign in, failed attempt, sign up and sign out is
+ * one row. Never mutate an event after it is written, so the same rows can be
+ * replayed into sessions, funnels, cohorts and audit trails.
+ */
+export interface AuthEvent {
+  id: string;
+  kind: AuthEventKind;
+  email: string;
+  userId?: string;
+  method: AuthMethod;
+  success: boolean;
+  at: string; // ISO timestamp
+  device?: DeviceKind;
+  source?: string; // screen that raised the event, e.g. 'login_page'
+  reason?: string; // why a failure happened, e.g. 'invalid_password'
+}
 
 export interface Db {
   version: number;
@@ -120,6 +166,7 @@ export interface Db {
   stockMoves: StockMove[];
   voiceItems: VoiceItem[];
   notifications: Notification[];
+  authEvents: AuthEvent[];
   onboarded: boolean;
 }
 

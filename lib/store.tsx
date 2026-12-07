@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  Customer, Db, ExpenseInput, ID, Line, PaymentInput, Product, SaleInput,
+  AuthEvent, Customer, Db, ExpenseInput, ID, Line, PaymentInput, Product, SaleInput,
   Settings, Supplier, Transaction, VoiceItem,
 } from './types';
 import { buildSeed } from './seed';
@@ -33,6 +33,8 @@ export interface Actions {
   updateSettings(patch: Partial<Settings>): void;
   updateBusiness(patch: Partial<Db['business']>): void;
   updateUser(patch: Partial<Db['user']>): void;
+  recordAuthEvent(event: Omit<AuthEvent, 'id' | 'at'> & { at?: string }): ID;
+  signOut(): void;
   patchDb(patch: Patch): void;
   resetDemo(): void;
   toast(text: string, kind?: 'ok' | 'error'): void;
@@ -278,6 +280,43 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
 
       updateUser(patch) {
         setDb(prev => ({ ...prev, user: { ...prev.user, ...patch } }));
+      },
+
+      recordAuthEvent(event) {
+        const id = uid('AU');
+        const at = event.at ?? todayISO();
+        setDb(prev => {
+          const logged: AuthEvent = { ...event, id, at };
+          let next: Db = { ...prev, authEvents: [logged, ...prev.authEvents].slice(0, 500) };
+
+          // Keep the user record in step with the log so the two never disagree.
+          if (logged.kind === 'login' && logged.success) {
+            next = {
+              ...next,
+              user: {
+                ...next.user,
+                email: logged.email || next.user.email,
+                lastLoginAt: at,
+                loginCount: next.user.loginCount + 1,
+              },
+            };
+          }
+          if (logged.kind === 'signup' && logged.success) {
+            next = { ...next, user: { ...next.user, email: logged.email, createdAt: at } };
+          }
+          return next;
+        });
+        return id;
+      },
+
+      signOut() {
+        setDb(prev => {
+          const event: AuthEvent = {
+            id: uid('AU'), kind: 'logout', email: prev.user.email, userId: prev.user.id,
+            method: 'session', success: true, at: todayISO(), source: 'shell',
+          };
+          return { ...prev, authEvents: [event, ...prev.authEvents].slice(0, 500) };
+        });
       },
 
       patchDb(patch) {
