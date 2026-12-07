@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { ArrowLeft, HandCoins, Pencil, Phone, Receipt, Users, Wallet } from 'lucide-react';
 import { useDb } from '@/lib/store';
@@ -18,8 +17,9 @@ const METHODS: PayMethod[] = ['cash', 'transfer', 'pos'];
 
 export default function CustomerDetailPage() {
   const { db, actions } = useDb();
-  const params = useParams<{ id: string }>();
-  const id = params.id;
+  // query param instead of a dynamic segment so the app can be statically exported
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => setId(new URLSearchParams(window.location.search).get('id')), []);
 
   const [tab, setTab] = useState<Tab>('transactions');
   const [editOpen, setEditOpen] = useState(false);
@@ -30,6 +30,10 @@ export default function CustomerDetailPage() {
 
   const customer = db.customers.find(c => c.id === id) ?? null;
   const stats = customer ? customerStats(db, customer.id) : null;
+
+  if (id === null) {
+    return <Card><div className="skeleton" style={{ height: 120 }} /></Card>;
+  }
 
   if (!customer || !stats) {
     return (
