@@ -1,0 +1,79 @@
+'use client';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { ArrowRight, Eye, EyeOff, LogIn } from 'lucide-react';
+import { useDb } from '@/lib/store';
+import { Field } from '@/components/ui';
+
+const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const DEMO_EMAIL = 'olayinkaawal00@gmail.com';
+
+export default function LoginPage() {
+  const { actions } = useDb();
+  const router = useRouter();
+  const [email, setEmail] = useState(DEMO_EMAIL);
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [remember, setRemember] = useState(true);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const next: typeof errors = {};
+    if (!emailOk(email)) next.email = 'Enter a valid email address.';
+    if (password.length < 6) next.password = 'Password must be at least 6 characters.';
+    setErrors(next);
+    if (Object.keys(next).length) return;
+
+    // Demo only: no server, no session token — we just remember the email locally.
+    actions.updateUser({ email: email.trim() });
+    actions.toast('Signed in — demo mode');
+    router.push('/');
+  };
+
+  return (
+    <div className="auth-form">
+      <h1>Welcome back</h1>
+      <p>Sign in to pick up where you left off.</p>
+
+      <form onSubmit={submit} noValidate>
+        <Field label="Email" error={errors.email}>
+          <input className="input" type="email" autoComplete="email" value={email}
+            aria-invalid={!!errors.email} onChange={e => setEmail(e.target.value)} />
+        </Field>
+
+        <Field label="Password" error={errors.password}>
+          <div style={{ position: 'relative' }}>
+            <input className="input" type={show ? 'text' : 'password'} autoComplete="current-password"
+              value={password} aria-invalid={!!errors.password} style={{ paddingRight: 40 }}
+              onChange={e => setPassword(e.target.value)} placeholder="At least 6 characters" />
+            <button type="button" className="icon-btn"
+              style={{ position: 'absolute', right: 2, top: 2, width: 34, height: 34, border: 0, background: 'none' }}
+              onClick={() => setShow(s => !s)} aria-label={show ? 'Hide password' : 'Show password'}>
+              {show ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+        </Field>
+
+        <div className="row-between" style={{ marginBottom: 18 }}>
+          <label className="check">
+            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+            Remember me
+          </label>
+          <Link href="/forgot-password" className="small">Forgot password?</Link>
+        </div>
+
+        <button type="submit" className="btn btn-primary btn-block"><LogIn size={16} /> Sign in</button>
+      </form>
+
+      <div className="note" style={{ marginTop: 18 }}>
+        Demo hint: any email and a 6+ character password works. The demo email is prefilled — no real sign-in happens.
+      </div>
+
+      <p className="small muted" style={{ textAlign: 'center', marginTop: 18 }}>
+        New to TradeSabi? <Link href="/signup">Create an account</Link> <ArrowRight size={12} style={{ verticalAlign: '-1px' }} />
+      </p>
+    </div>
+  );
+}
