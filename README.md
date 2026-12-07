@@ -35,6 +35,12 @@ Millions of small traders in Nigeria keep their books in their head or a noteboo
 
 Light, dark and system themes work across every screen. Keyboard: `Ctrl/Cmd+K` opens global search.
 
+## Live demo
+
+**https://zura-hack.github.io/TradeSabi/** — the frontend, deployed from `main` to GitHub Pages by `.github/workflows/deploy.yml`.
+
+Pages cannot run a Node server, so that build is a static export (`GITHUB_PAGES=true` sets `output: "export"` and the `/TradeSabi` base path). All data is in your browser's `localStorage`; Settings → Data → Reset demo data restores the seed.
+
 ## Run locally
 
 **Web frontend** — needs Node 18.18+.
