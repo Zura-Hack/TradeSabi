@@ -239,7 +239,7 @@ export default function DebtsPage() {
                 </>
               );
               return d.id
-                ? <Link key={d.id} href={`/customers/${d.id}`} className="list-row" style={{ color: 'inherit' }}>{inner}</Link>
+                ? <Link key={d.id} href={`/customers/detail?id=${d.id}`} className="list-row" style={{ color: 'inherit' }}>{inner}</Link>
                 : <div key="walk-in" className="list-row">{inner}</div>;
             })}
           </div>

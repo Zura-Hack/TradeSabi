@@ -166,7 +166,7 @@ export default function CustomersPage() {
                       </td>
                       <td>
                         <div className="row" style={{ gap: 4 }}>
-                          <Link href={`/customers/${customer.id}`} className="btn btn-ghost btn-sm">View</Link>
+                          <Link href={`/customers/detail?id=${customer.id}`} className="btn btn-ghost btn-sm">View</Link>
                           <button className="btn btn-ghost btn-sm" onClick={() => openEdit(customer)}><Pencil size={13} /> Edit</button>
                           <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setDeleteTarget(customer)} aria-label={`Delete ${customer.name}`}>
                             <Trash2 size={13} />
