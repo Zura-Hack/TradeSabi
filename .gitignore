@@ -8,6 +8,12 @@ __pycache__/
 .venv/
 venv/
 
+# node / next
+node_modules/
+.next/
+out/
+next-env.d.ts
+
 # local data
 *.db
 *.sqlite3
