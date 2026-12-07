@@ -79,6 +79,37 @@ Every figure is a pure function in `lib/analytics.ts`:
 `averageSessionMinutes`, `loginSeries` and `profileCompleteness` today. The rest
 are ready for a dedicated reports screen.
 
+## Exporting for Python
+
+Settings → Data offers two downloads:
+
+- **Export JSON** — the whole workspace, including `authEvents`.
+- **Export CSV** — a flat, pandas-ready table of auth events only (one row per
+  event, `success` as `1`/`0`).
+
+`scripts/analyze_auth.py` reads either file and prints the same figures as the
+in-app panel plus per-day, per-hour, weekday, device, failure-reason and session
+breakdowns. It uses only the standard library:
+
+```bash
+python scripts/analyze_auth.py tradesabi-data-2026-12-07.json
+python scripts/analyze_auth.py tradesabi-auth-2026-12-07.csv
+```
+
+With pandas the CSV is simply:
+
+```python
+import pandas as pd
+
+df = pd.read_csv("tradesabi-auth-2026-12-07.csv", parse_dates=["at"])
+logins = df[(df["kind"] == "login") & (df["success"] == 1)]
+print(logins.groupby(logins["at"].dt.date).size())
+```
+
+Because the export is per browser (localStorage), this analyses one trader's
+device. A hosted database turns the same tables into cross-user reporting —
+see "Extending it (multi-user)".
+
 ## Extending it (multi-user)
 
 The current demo has a single `Db.user`. To support teams later:

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useDb } from '@/lib/store';
 import { authSummary, averageSessionMinutes, loginSeries, profileCompleteness } from '@/lib/analytics';
-import { download, fmtDate, fmtDateTime, naira, todayISO } from '@/lib/format';
+import { csv, download, fmtDate, fmtDateTime, naira, todayISO } from '@/lib/format';
 import type { Business } from '@/lib/types';
 import { Card, Confirm, Field, PageHead } from '@/components/ui';
 
@@ -124,6 +124,20 @@ export default function SettingsPage() {
   const exportData = () => {
     download(`tradesabi-data-${todayISO().slice(0, 10)}.json`, JSON.stringify(db, null, 2), 'application/json');
     actions.toast('Data exported as JSON');
+  };
+
+  const exportAuthEvents = () => {
+    const rows: (string | number)[][] = [
+      ['id', 'kind', 'email', 'userId', 'method', 'success', 'at', 'device', 'source', 'reason'],
+      ...[...db.authEvents]
+        .sort((a, b) => a.at.localeCompare(b.at))
+        .map(e => [
+          e.id, e.kind, e.email, e.userId ?? '', e.method, e.success ? 1 : 0,
+          e.at, e.device ?? '', e.source ?? '', e.reason ?? '',
+        ]),
+    ];
+    download(`tradesabi-auth-${todayISO().slice(0, 10)}.csv`, csv(rows));
+    actions.toast('Auth events exported as CSV');
   };
 
   return (
@@ -362,6 +376,15 @@ export default function SettingsPage() {
                 </p>
               </div>
               <button className="btn btn-secondary" onClick={exportData}><Download size={15} /> Export JSON</button>
+            </div>
+            <div className="row-between wrap" style={{ gap: 12, marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+              <div className="grow" style={{ minWidth: 220 }}>
+                <b className="small">Export auth &amp; login events</b>
+                <p className="tiny muted" style={{ margin: '4px 0 0' }}>
+                  Flat CSV of sign ups, sign ins, failures and sign outs — ready for pandas or the Python script.
+                </p>
+              </div>
+              <button className="btn btn-secondary" onClick={exportAuthEvents}><Download size={15} /> Export CSV</button>
             </div>
           </Card>
 
