@@ -54,15 +54,41 @@ npm test           # message-server extractor tests
 
 First load seeds a demo business (Awal Stores): 12 products, 8 customers, 56 days of sales, open debts, three voice notes awaiting confirmation and a handful of notifications. Everything you do is saved in `localStorage`; **Settings → Data → Reset demo data** puts it back.
 
-**Message server** (WhatsApp webhook + SQLite ledger, used during development):
+**Message server** (WhatsApp webhook + SQLite ledger):
 
 ```bash
 cp .env.example .env   # set VERIFY_TOKEN; add WHATSAPP_TOKEN/PHONE_NUMBER_ID to send real messages
 npm run server:dev     # http://localhost:3001/webhook
-npm test
+npm test               # 12 tests: extractor + ledger, confirm flow, idempotency
 ```
 
-Without `LLM_API_KEY` the extractor falls back to a rule-based parser, so the demo works offline.
+What it does:
+
+- Typed sale → parsed and saved immediately, replied with the entry, the debt and today's total
+- Voice note → downloaded from WhatsApp, transcribed, parsed, then held as a **draft**; the trader replies `YES` to save or `NO` to cancel — nothing uncertain touches the books
+- `who owes me`, `how much did I sell today` → answered from the ledger
+- Duplicate WhatsApp deliveries are ignored by message id, so a retry never double-counts a sale
+
+Without `LLM_API_KEY` the extractor falls back to a rule-based parser, so text sales work offline. Voice notes need `STT_API_KEY` (OpenAI Whisper by default; any OpenAI-compatible `/audio/transcriptions` endpoint works via `STT_BASE_URL`).
+
+## Deploying the WhatsApp server
+
+GitHub Pages hosts the frontend only — a static export cannot receive webhooks. The message server is a small Docker image:
+
+```bash
+docker build -t tradesabi-webhook .
+docker run -p 8080:8080 -e VERIFY_TOKEN=devtoken -e DB_PATH=/data/tradesabi.db -v tradesabi:/data tradesabi-webhook
+```
+
+On Render, `render.yaml` describes the service (Docker, `/health` check, 1 GB disk at `/data`). The disk is what keeps the ledger across deploys; Render's free plan does not include disks, so use a paid instance or accept that the ledger resets.
+
+Environment variables to set on the host: `WHATSAPP_TOKEN`, `PHONE_NUMBER_ID`, `VERIFY_TOKEN`, and `STT_API_KEY` for voice. Then in the Meta app dashboard → WhatsApp → Configuration, set:
+
+- Callback URL: `https://<your-host>/webhook`
+- Verify token: the same `VERIFY_TOKEN`
+- Subscribe to the `messages` field
+
+The Meta test number can message up to five verified recipients without business verification, which is enough for a demo. For the video: text a sale, record a voice note, reply `YES`, then ask `who owes me`.
 
 ## Architecture
 
@@ -84,7 +110,7 @@ Pages never touch seed arrays or compute totals themselves — they call the sto
 
 ## Demo-only (be honest with judges)
 
-- **This is frontend-only.** No backend, database, auth server or API is connected in the web app.
+- **The hosted web app is frontend-only.** No backend, database or auth server is connected to it. (The WhatsApp message server in `server/` is real and runs separately — see above.)
 - Voice transcription, confidence scores and AI answers are **simulated**; recorded audio never leaves the browser. The assistant's answers are computed locally from the demo data, not by a model.
 - Login, signup and password reset are demo screens — no account is created and no email is sent.
 - Integrations (WhatsApp, AI service, Supabase) show as not connected on purpose.
@@ -92,7 +118,7 @@ Pages never touch seed arrays or compute totals themselves — they call the sto
 
 ## Status
 
-The complete frontend is implemented and verified (`next build`, typecheck, all routes serving, SSR + hydration checked). The WhatsApp message server handles text sales end to end; wiring the web app to it — real transcription, receipts and a hosted database — is next.
+The complete frontend is implemented and verified (`next build`, typecheck, all routes serving, SSR + hydration checked). The WhatsApp message server handles typed sales, voice notes with a YES/NO confirmation step, and debtor/today questions, with 12 passing tests. Running it against the real Meta test number, then wiring the web app to the same ledger, is next.
 
 Built during [Zura Hack: Beta Edition](https://zura.com.ng) (7–20 Dec 2026), AI and agents track.
 
