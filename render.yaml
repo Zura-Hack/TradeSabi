@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: tradesabi-webhook
+    runtime: docker
+    plan: starter # disks are not available on Render's free plan
+    healthCheckPath: /health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /data/tradesabi.db
+      - key: VERIFY_TOKEN
+        generateValue: true
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: PHONE_NUMBER_ID
+        sync: false
+      - key: STT_API_KEY
+        sync: false
+      - key: LLM_API_KEY
+        sync: false

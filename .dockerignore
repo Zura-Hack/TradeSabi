@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+.git
+.github
+app
+components
+lib
+public
+*.db
+*.db-*
+.env
+.env.*

@@ -89,5 +89,12 @@ async function llm(text) {
 }
 
 export async function extract(text) {
-  return process.env.LLM_API_KEY ? llm(text) : rules(text);
+  if (!process.env.LLM_API_KEY) return rules(text);
+  try {
+    return await llm(text);
+  } catch (err) {
+    // A dead LLM must not kill a demo: fall back to the offline parser.
+    console.error('llm failed, using rules:', err.message);
+    return rules(text);
+  }
 }
