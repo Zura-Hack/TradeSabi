@@ -39,7 +39,15 @@ export default function SignupPage() {
         password: form.password,
         options: { data: { name: form.name.trim(), business: form.business.trim() } },
       });
-      if (error) { setErrors({ email: error.message }); return; }
+      if (error) {
+        const limited = /rate limit/i.test(error.message);
+        setErrors({
+          email: limited
+            ? 'Email confirmation is switched on for this project, so new sign-ups are limited right now. Sign in with the demo account on the login page.'
+            : error.message,
+        });
+        return;
+      }
       if (!data.session) {
         actions.toast('Account created — confirm your email, then sign in');
         router.push('/login');
