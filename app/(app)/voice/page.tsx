@@ -2,8 +2,9 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Check, Clock, FileAudio, Mic, RefreshCw, Square, Upload, X,
+  AlertTriangle, Check, Clock, Mic, RefreshCw, Square, X,
 } from 'lucide-react';
+import { blankDraft, parseNote } from '@/lib/voice';
 import { useDb } from '@/lib/store';
 import { awaitingVoice } from '@/lib/selectors';
 import { fmtDateTime, naira, pct, timeAgo } from '@/lib/format';
@@ -14,32 +15,27 @@ type RecState = 'idle' | 'recording' | 'transcribing' | 'review';
 
 type Extracted = VoiceItem['extracted'];
 
-const SAMPLES: { transcript: string; confidence: number; extracted: Extracted }[] = [
-  {
-    transcript: 'I sell three bag of rice forty five thousand each, carry twenty thousand.',
-    confidence: 0.91,
-    extracted: {
-      kind: 'sale', description: 'Rice (50kg bag)', qty: 3, unitPrice: 45000,
-      amountPaid: 20000, productId: 'rice50',
-    },
-  },
-  {
-    transcript: 'Amina carry two carton of milk, she go pay me next week.',
-    confidence: 0.84,
-    extracted: {
-      kind: 'sale', description: 'Peak milk (carton)', qty: 2, unitPrice: 24500,
-      customerName: 'Amina Yusuf', amountPaid: 0, productId: 'milk',
-    },
-  },
-  {
-    transcript: 'I pay five thousand naira for transport from the market.',
-    confidence: 0.78,
-    extracted: {
-      kind: 'expense', description: 'Transport from market', qty: 1, unitPrice: 5000,
-      amountPaid: 5000,
-    },
-  },
-];
+type Recognition = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+};
+
+function newRecognition(): Recognition | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => Recognition;
+    webkitSpeechRecognition?: new () => Recognition;
+  };
+  const C = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  return C ? new C() : null;
+}
 
 const statusBadge: Record<VoiceItem['status'], { tone: string; label: string }> = {
   awaiting: { tone: 'warn', label: 'Awaiting' },
@@ -53,7 +49,7 @@ export default function VoiceInboxPage() {
   const [seconds, setSeconds] = useState(0);
   const [tick, setTick] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [liveText, setLiveText] = useState('');
   const [micError, setMicError] = useState<string | null>(null);
   const [draft, setDraft] = useState<VoiceItem | null>(null);
   const [editing, setEditing] = useState<{ item: VoiceItem; existing: boolean } | null>(null);
@@ -65,9 +61,8 @@ export default function VoiceInboxPage() {
   const cancelRef = useRef(false);
   const startRef = useRef(0);
   const urlRef = useRef<string | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sampleIdx = useRef(0);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const recogRef = useRef<Recognition | null>(null);
+  const heardRef = useRef('');
 
   const awaiting = useMemo(() => awaitingVoice(db), [db]);
   const history = useMemo(
@@ -94,8 +89,8 @@ export default function VoiceInboxPage() {
 
   useEffect(() => () => {
     streamRef.current?.getTracks().forEach(t => t.stop());
+    recogRef.current?.abort();
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    if (timerRef.current) clearTimeout(timerRef.current);
   }, []);
 
   function setAudio(url: string | null) {
@@ -109,49 +104,55 @@ export default function VoiceInboxPage() {
     streamRef.current = null;
   }
 
-  function nextSample(durationSec: number): VoiceItem {
-    const s = SAMPLES[sampleIdx.current % SAMPLES.length];
-    sampleIdx.current += 1;
+  function buildDraft(transcript: string, durationSec: number): VoiceItem {
     return {
       id: `draft-${Date.now()}`,
       at: new Date().toISOString(),
       durationSec,
-      transcript: s.transcript,
-      confidence: s.confidence,
+      ...parseNote(transcript),
       status: 'awaiting',
-      extracted: { ...s.extracted },
     };
   }
 
-  function transcribe(url: string | null, durationSec: number) {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    if (url) setAudio(url);
-    setRecState('transcribing');
-    timerRef.current = setTimeout(() => {
-      const item = nextSample(durationSec);
-      setDraft(item);
-      setEditing({ item, existing: false });
-      setRecState('review');
-    }, 1200);
+  function finishTranscription(transcript: string, durationSec: number) {
+    const text = transcript.trim();
+    heardRef.current = '';
+    setLiveText('');
+    if (!text) {
+      setMicError('We did not catch any words. Try again a little closer to the mic.');
+      setRecState('idle');
+      return;
+    }
+    stopStream();
+    const item = buildDraft(text, durationSec);
+    setDraft(item);
+    setEditing({ item, existing: false });
+    setRecState('review');
   }
 
   function resetRecord() {
     stopStream();
     setAudio(null);
     setDraft(null);
-    setFileName(null);
+    setLiveText('');
     setSeconds(0);
     setRecState('idle');
   }
 
   async function startRecording() {
     setMicError(null);
-    setFileName(null);
     setAudio(null);
     setDraft(null);
+    setLiveText('');
+    heardRef.current = '';
 
+    const recog = newRecognition();
+    if (!recog) {
+      setMicError('This browser cannot transcribe speech. Use Chrome or Edge, or type the note instead.');
+      return;
+    }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setMicError('Recording is not available in this browser. Use a sample note instead.');
+      setMicError('Microphone access is unavailable in this browser. Use Chrome or Edge, or type the note instead.');
       return;
     }
     try {
@@ -162,51 +163,76 @@ export default function VoiceInboxPage() {
       const rec = new MediaRecorder(stream);
       rec.ondataavailable = e => { if (e.data.size) chunksRef.current.push(e.data); };
       rec.onstop = () => {
-        const duration = Math.max(1, Math.round((Date.now() - startRef.current) / 1000));
         stopStream();
         recorderRef.current = null;
         if (cancelRef.current) { cancelRef.current = false; return; }
-        const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
-        transcribe(URL.createObjectURL(blob), duration);
+        setAudio(URL.createObjectURL(new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' })));
       };
       rec.start();
       recorderRef.current = rec;
       startRef.current = Date.now();
+
+      recog.continuous = true;
+      recog.interimResults = true;
+      recog.lang = 'en-NG';
+      recog.onresult = e => {
+        let text = '';
+        for (let i = 0; i < e.results.length; i++) text += `${e.results[i][0].transcript} `;
+        heardRef.current = text.trim();
+        setLiveText(heardRef.current);
+      };
+      recog.onerror = e => {
+        if (e.error === 'not-allowed') setMicError('Microphone permission was denied.');
+        else if (e.error && e.error !== 'no-speech' && e.error !== 'aborted') {
+          setMicError('Speech recognition stopped. Try again, or type the note instead.');
+        }
+      };
+      recog.onend = () => {
+        recogRef.current = null;
+        if (cancelRef.current) return;
+        const duration = Math.max(1, Math.round((Date.now() - startRef.current) / 1000));
+        finishTranscription(heardRef.current, duration);
+      };
+      recogRef.current = recog;
+      recog.start();
+
       setSeconds(0);
       setTick(0);
       setRecState('recording');
     } catch {
-      setMicError('Microphone permission was denied or no microphone was found. Use a sample note below instead.');
+      setMicError('Microphone permission was denied or no microphone was found. Use Chrome or Edge, or type the note instead.');
     }
   }
 
   function stopRecording() {
+    setRecState('transcribing');
+    try { recogRef.current?.stop(); } catch { /* already stopped */ }
     recorderRef.current?.stop();
   }
 
   function cancelRecording() {
     cancelRef.current = true;
+    heardRef.current = '';
+    setLiveText('');
+    try { recogRef.current?.abort(); } catch { /* already stopped */ }
+    recogRef.current = null;
     recorderRef.current?.stop();
     stopStream();
-    if (timerRef.current) clearTimeout(timerRef.current);
     resetRecord();
   }
 
-  function useSample() {
+  function typeInstead() {
     setMicError(null);
-    setFileName(null);
     setAudio(null);
-    transcribe(null, 8);
-  }
-
-  function onUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setMicError(null);
-    setFileName(file.name);
-    const duration = Math.min(180, Math.max(1, Math.round(file.size / 16000)));
-    transcribe(URL.createObjectURL(file), duration);
+    const item: VoiceItem = {
+      ...blankDraft(),
+      id: `draft-${Date.now()}`,
+      at: new Date().toISOString(),
+      status: 'awaiting',
+    };
+    setDraft(item);
+    setEditing({ item, existing: false });
+    setRecState('review');
   }
 
   function saveReview(extracted: Extracted) {
@@ -257,7 +283,7 @@ export default function VoiceInboxPage() {
         eyebrow="Speak. Review. Confirm."
         title="Voice inbox"
         subtitle="Speak in English or Pidgin and TradeSabi drafts the entry for you. Nothing reaches your ledger until you confirm it."
-        actions={<span className="badge warn">Demo — transcription is simulated, no audio is uploaded</span>}
+        actions={<span className="badge ok">Transcribed in this browser — audio never leaves your device</span>}
       />
 
       <div className="grid grid-side" style={{ marginBottom: 16 }}>
@@ -305,6 +331,9 @@ export default function VoiceInboxPage() {
                   ))}
                 </div>
                 <b className="mono" style={{ fontSize: 20 }}>{formatSeconds(seconds)}</b>
+                <p className="small" style={{ margin: 0, textAlign: 'center', maxWidth: 380, minHeight: 20 }}>
+                  {liveText || 'Listening…'}
+                </p>
                 <div className="row">
                   <button className="btn btn-secondary" onClick={cancelRecording}><X size={15} /> Cancel</button>
                   <button className="btn btn-primary" onClick={stopRecording}><Square size={14} /> Stop</button>
@@ -312,10 +341,8 @@ export default function VoiceInboxPage() {
               </>
             ) : recState === 'transcribing' ? (
               <div className="stack" style={{ width: '100%', maxWidth: 380 }}>
-                <div className="row"><span className="loader" /> <span className="small muted">Transcribing… (simulated, about a second)</span></div>
-                <span className="skeleton" style={{ height: 12, width: '90%' }} />
-                <span className="skeleton" style={{ height: 12, width: '70%' }} />
-                <span className="skeleton" style={{ height: 12, width: '80%' }} />
+                <div className="row"><span className="loader" /> <span className="small muted">Finishing the transcript…</span></div>
+                <p className="small" style={{ margin: 0 }}>{liveText || 'One moment.'}</p>
               </div>
             ) : (
               <>
@@ -333,25 +360,15 @@ export default function VoiceInboxPage() {
                   {recState === 'review' && (
                     <button className="btn btn-secondary" onClick={resetRecord}><RefreshCw size={15} /> Start over</button>
                   )}
-                  <button className="btn btn-secondary" onClick={useSample}>Use a sample note</button>
-                  <button className="btn btn-ghost" onClick={() => fileRef.current?.click()}>
-                    <Upload size={15} /> Upload audio file
-                  </button>
-                  <input ref={fileRef} type="file" accept="audio/*" hidden onChange={onUpload} />
+                  <button className="btn btn-secondary" onClick={typeInstead}>Type it instead</button>
                 </div>
               </>
             )}
 
-            {fileName && recState === 'transcribing' && (
-              <span className="badge info"><FileAudio size={12} /> {fileName}</span>
-            )}
             {audioUrl && (
               <div style={{ width: '100%', maxWidth: 460 }}>
                 <audio controls src={audioUrl} style={{ width: '100%' }} />
-                <span className="tiny muted">
-                  {fileName ? `Uploaded: ${fileName} · ` : 'Recorded preview · '}
-                  Audio never leaves this browser.
-                </span>
+                <span className="tiny muted">Your recording, kept on this device only.</span>
               </div>
             )}
             {micError && (
@@ -364,7 +381,7 @@ export default function VoiceInboxPage() {
 
           <div className="divider" />
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="tiny muted">Simulated confidence is shown on every draft so you know what to double-check.</span>
+            <span className="tiny muted">The score shows how much of the note we could fill in — always check the amount before confirming.</span>
             <Link href="/ledger" className="btn btn-ghost btn-sm">Open ledger</Link>
           </div>
         </Card>
@@ -388,7 +405,7 @@ export default function VoiceInboxPage() {
                   <div className="grow">
                     <p className="small" style={{ margin: 0 }}>{v.transcript}</p>
                     <span className="cell-sub">
-                      {timeAgo(v.at)} · {Math.round(v.confidence * 100)}% confidence
+                      {timeAgo(v.at)} · {Math.round(v.confidence * 100)}% fields filled in
                     </span>
                     <div className="row" style={{ marginTop: 8 }}>
                       <span className="money small">{naira(v.extracted.qty * v.extracted.unitPrice)}</span>
@@ -437,7 +454,7 @@ export default function VoiceInboxPage() {
         ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className="data">
-              <thead><tr><th>When</th><th>Transcript</th><th>Type</th><th>Amount</th><th>Confidence</th><th>Status</th></tr></thead>
+              <thead><tr><th>When</th><th>Transcript</th><th>Type</th><th>Amount</th><th>Filled</th><th>Status</th></tr></thead>
               <tbody>
                 {shown.map(v => {
                   const badge = statusBadge[v.status];
@@ -520,7 +537,7 @@ function ReviewModal({ item, onClose, onSave, onReject }: {
   const warnings: string[] = [];
   if (priceNum <= 0) warnings.push('No unit price detected');
   if (qtyNum <= 0) warnings.push('Quantity looks wrong');
-  if (item.confidence < 0.8) warnings.push('Low confidence — please check the amount');
+  if (item.confidence < 0.8) warnings.push('Some fields were unclear — please check the amount');
   if (kind === 'sale' && paidNum > total) warnings.push('Amount paid is more than the total');
   if (kind === 'expense' && paidNum !== total) warnings.push('Expense paid amount differs from the total');
 
@@ -601,7 +618,7 @@ function ReviewModal({ item, onClose, onSave, onReject }: {
 
         <div style={{ marginBottom: 14 }}>
           <div className="row-between" style={{ marginBottom: 5 }}>
-            <span className="small muted">Transcription confidence</span>
+            <span className="small muted">Fields filled in</span>
             <b className="small" style={{ color: item.confidence < 0.8 ? 'var(--warn)' : 'var(--ok)' }}>{confidencePct}%</b>
           </div>
           <div className="progress">
