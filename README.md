@@ -4,17 +4,20 @@ Voice-note sales bookkeeping for Nigerian market traders.
 
 A trader taps record and says — *"I sell three bag rice, forty-five thousand each, Chidi carry two thousand"* — and TradeSabi writes the books: it transcribes the note as they speak, fills in the entry, and the trader confirms it. Sales, daily total, who owes what. No forms, no typing.
 
+**Live app:** https://tradesabi.vercel.app · **Mirror:** https://zura-hack.github.io/TradeSabi/
+
 ## The problem
 
 Millions of small traders in Nigeria keep their books in their head or a notebook. They cannot tell you today's sales, profit, or how much customers owe them. Existing bookkeeping apps assume comfort with forms and accounting terms, and ask for typing a trader may not want to do with a customer waiting.
 
 ## What it does
 
-- Speak the sale in English or Pidgin; the app transcribes it live and fills in the entry
+- Speak the sale in English or Pidgin; the app transcribes it live in the browser and fills in the entry
 - Review and confirm before anything touches the books — uncertain entries never save themselves
 - Daily total, all-time total, and a list of debtors on request
 - Every entry gets a reference code the trader can quote to a customer
 - Inventory and profit are derived from the ledger — no separate module to maintain
+- Real accounts: sign up and the workspace follows you on any device
 
 ## Screens
 
@@ -32,93 +35,59 @@ Millions of small traders in Nigeria keep their books in their head or a noteboo
 | `/assistant` | Business assistant chat — answers computed from your own figures |
 | `/notifications` | Activity centre with unread counts |
 | `/settings` | Business profile, preferences, account, integrations, data export/reset |
-| `/welcome`, `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/setup` | Onboarding and demo authentication |
+| `/welcome`, `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/setup` | Onboarding and authentication |
 
 Light, dark and system themes work across every screen. Keyboard: `Ctrl/Cmd+K` opens global search.
 
 ## Live demo
 
-**https://zura-hack.github.io/TradeSabi/** — the frontend, deployed from `main` to GitHub Pages by `.github/workflows/deploy.yml`.
+**Primary:** **https://tradesabi.vercel.app** — the full Next.js app on Vercel, connected to Supabase.
 
-Pages cannot run a Node server, so that build is a static export (`GITHUB_PAGES=true` sets `output: "export"` and the `/TradeSabi` base path). All data is in your browser's `localStorage`; Settings → Data → Reset demo data restores the seed.
+**Mirror:** **https://zura-hack.github.io/TradeSabi/** — deployed from `main` to GitHub Pages by `.github/workflows/deploy.yml`, a static export (`GITHUB_PAGES=true`) with the same Supabase backend.
 
-Voice entry works on the live site in **Chrome or Edge** (desktop or Android): open `/voice`, tap the mic, allow the microphone, and speak. The browser transcribes as you talk — the audio is never uploaded — and the parsed entry opens for confirmation. Firefox and Safari do not support in-browser speech recognition, so the page offers "Type it instead".
+**Demo account:** `demo@tradesabi.app` / `tradesabi123` — the email is prefilled on `/login`. You can also create your own account on `/signup`.
+
+**Voice entry** works in **Chrome or Edge** (desktop or Android): open `/voice`, tap the mic, allow the microphone, and speak. The browser's speech-recognition engine transcribes as you talk — the audio is never uploaded — and the parsed entry opens for confirmation. Firefox and Safari do not support in-browser speech recognition, so the page offers "Type it instead".
+
+First sign-in seeds a demo business (Awal Stores): 12 products, 8 customers, 56 days of sales, open debts, three voice notes awaiting confirmation and a handful of notifications. **Settings → Data → Reset demo data** puts it back.
 
 ## Run locally
 
-**Web frontend** — needs Node 18.18+.
+Needs Node 18.18+.
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # production build
-npm test           # extractor + ledger tests (message server, optional)
 ```
 
-First load seeds a demo business (Awal Stores): 12 products, 8 customers, 56 days of sales, open debts, three voice notes awaiting confirmation and a handful of notifications. Everything you do is saved in `localStorage`; **Settings → Data → Reset demo data** puts it back.
+Put the two Supabase variables below in `.env.local` to run against the real backend; without them the app stores everything in `localStorage`.
 
-**Optional: WhatsApp message server.** TradeSabi no longer depends on WhatsApp — the app's own voice inbox is the primary path. This small Node service is kept for a future channel: it accepts typed sales and voice notes over WhatsApp, with a SQLite ledger.
+## Supabase backend
 
-```bash
-cp .env.example .env   # set VERIFY_TOKEN; add WHATSAPP_TOKEN/PHONE_NUMBER_ID to send real messages
-npm run server:dev     # http://localhost:3001/webhook
-npm test               # 12 tests: extractor + ledger, confirm flow, idempotency
-```
+The app uses Supabase for accounts (email + password) and storage. One `workspaces` row per user holds the whole workspace document (transactions, products, customers, settings, notifications) as `jsonb`. Row-level security makes a row readable and writable only by its owner.
 
-What it does:
-
-- Typed sale → parsed and saved immediately, replied with the entry, the debt and today's total
-- Voice note → downloaded from WhatsApp, transcribed, parsed, then held as a **draft**; the trader replies `YES` to save or `NO` to cancel — nothing uncertain touches the books
-- `who owes me`, `how much did I sell today` → answered from the ledger
-- Duplicate WhatsApp deliveries are ignored by message id, so a retry never double-counts a sale
-
-Without `LLM_API_KEY` the extractor falls back to a rule-based parser, so text sales work offline. Voice notes need `STT_API_KEY` (OpenAI Whisper by default; any OpenAI-compatible `/audio/transcriptions` endpoint works via `STT_BASE_URL`).
-
-## Optional: deploying the WhatsApp server
-
-GitHub Pages hosts the frontend only — a static export cannot receive webhooks. The message server is a small Docker image:
-
-```bash
-docker build -t tradesabi-webhook .
-docker run -p 8080:8080 -e VERIFY_TOKEN=devtoken -e DB_PATH=/data/tradesabi.db -v tradesabi:/data tradesabi-webhook
-```
-
-On Render, `render.yaml` describes the service (Docker, `/health` check, 1 GB disk at `/data`). The disk is what keeps the ledger across deploys; Render's free plan does not include disks, so use a paid instance or accept that the ledger resets.
-
-Environment variables to set on the host: `WHATSAPP_TOKEN`, `PHONE_NUMBER_ID`, `VERIFY_TOKEN`, and `STT_API_KEY` for voice. Then in the Meta app dashboard → WhatsApp → Configuration, set:
-
-- Callback URL: `https://<your-host>/webhook`
-- Verify token: the same `VERIFY_TOKEN`
-- Subscribe to the `messages` field
-
-The Meta test number can message up to five verified recipients without business verification, which is enough for a demo. For the video: text a sale, record a voice note, reply `YES`, then ask `who owes me`.
-
-## Optional: Supabase backend (real accounts and sync)
-
-Out of the box the app stores everything in `localStorage`, which is what the hosted demo does. Set two public environment variables and it becomes a real multi-device app: accounts, sign-in, and one workspace row per user in Postgres, protected by row-level security.
+To point a fork at your own project:
 
 1. Create a free project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor**, paste `supabase/schema.sql`, run it. That creates the `workspaces` table, its "own workspace" policy and the table grants.
-3. In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off for the demo. Otherwise every sign-up also sends a mail, and Supabase's built-in mailer rate-limits quickly (judges would see "email rate limit exceeded").
-3. Copy **Project URL** and the **anon public** key from **Project Settings → API**.
-4. Locally, put them in `.env.local`:
+3. In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off for the demo. Otherwise every sign-up also sends a mail, and Supabase's built-in mailer rate-limits quickly.
+4. Copy **Project URL** and the **anon public** key from **Project Settings → API**.
+5. Put them in `.env.local`:
 
    ```
    NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
    ```
 
-5. For the live site, add the same two names under **Settings → Secrets and variables → Actions → Variables** and push. The Pages workflow passes them into the build.
+6. On Vercel, add the same two names under **Project → Settings → Environment Variables** and redeploy. On GitHub Pages, add them as repository **Variables** (`Settings → Secrets and variables → Actions → Variables`).
 
 How it behaves:
 
-- Sign up or sign in on `/signup` or `/login`; the account is real, the password never touches our code.
-- The workspace (transactions, products, customers, settings, everything) is saved as one document per user and reloaded on any device after sign-in.
+- Sign up or sign in on `/signup` or `/login`; the password never touches our code.
 - Saves are debounced, so a burst of edits writes once.
-- With the variables unset, the app silently falls back to the localStorage demo and keeps working. Nothing breaks if you skip this section.
-- If email confirmation is enabled in Supabase (default), sign-up returns you to `/login` with a "confirm your email" message.
-
-The anon key is designed to be public in the browser; the policy is what stops another user from reading your row. Never put the `service_role` key in `NEXT_PUBLIC_*`.
+- With the variables unset, the app falls back to the `localStorage` demo and keeps working.
+- The anon key is designed to be public in the browser; RLS is what stops another user from reading your row. Never put the `service_role` key in `NEXT_PUBLIC_*`.
 
 ## Architecture
 
@@ -126,31 +95,36 @@ The anon key is designed to be public in the browser; the policy is what stops a
 lib/types.ts      data model — money is integer naira everywhere
 lib/format.ts     naira/date formatting, CSV download, ids, growth
 lib/seed.ts       deterministic demo data
+lib/supabase.ts   Supabase client, enabled only when the two env vars exist
 lib/services.ts   TradeSabiRepo: load/save/reset behind one interface (localStorage or Supabase) + Db migrations
 lib/store.tsx     React context + actions; the only place that writes, including recordAuthEvent
 lib/selectors.ts  all derived figures (KPIs, debts, series, best sellers, search)
 lib/voice.ts      speech-to-entry parser used by the voice inbox (spoken numbers, units, customers)
 lib/analytics.ts  login/user analysis over the append-only auth event log (see docs/analytics.md)
 components/       AppShell, theme provider, UI primitives
-app/(app)/        authenticated application screens
+app/(app)/        application screens
 app/(auth)/       welcome, auth and onboarding
-server/           WhatsApp webhook, extraction, SQLite ledger
+supabase/         schema.sql — workspaces table, RLS policy, grants
 ```
 
-Pages never touch seed arrays or compute totals themselves — they call the store and the selectors. Swapping `demoRepo` for a Supabase implementation is the intended path to a real backend.
+Pages never touch seed arrays or compute totals themselves — they call the store and the selectors. The store talks to `TradeSabiRepo`, so the storage backend is a one-file swap.
+
+## Deployments
+
+- **Vercel** (primary): normal `next build`. Not git-linked yet — redeploy with `npx vercel deploy --prod`, or connect the repo in Vercel → Settings → Git for auto-deploys.
+- **GitHub Pages** (mirror): every push to `main` rebuilds the static export via `.github/workflows/deploy.yml`.
 
 ## Demo-only (be honest with judges)
 
-- **The hosted web app ships without a backend by default.** Set the two Supabase variables to turn on real accounts and sync; without them data lives in this browser's `localStorage`. (The optional WhatsApp message server in `server/` is separate.)
-- **Voice entry is real, not simulated.** The browser's speech-recognition engine transcribes your note as you speak; the audio is not uploaded anywhere. Accuracy for Pidgin and strong accents varies by browser and device, so the parser's confidence score tells the trader which fields to check. Supporting Firefox/Safari would need a server-side Whisper endpoint.
-- The AI assistant's answers are computed locally from your own figures, not by a model.
-- Login, signup and password reset are demo screens — no account is created and no email is sent.
-- Integrations (WhatsApp, AI service, Supabase) show as not connected on purpose.
-- Data lives in this browser's `localStorage` unless Supabase is configured.
+- **Voice entry is real.** The browser's speech-recognition engine transcribes your note as you speak; the audio is not uploaded anywhere. Accuracy for Pidgin and strong accents varies by browser and device, so each draft shows how many fields were filled in and the trader confirms every entry before it is saved. Supporting Firefox/Safari would need a server-side speech-to-text endpoint.
+- **The assistant's answers are computed locally** from your own figures, not generated by a language model.
+- **Password reset and the "forgot password" screens** are demo screens — no email is sent.
+- **Integrations** (receipts, reminders, an AI service) are shown as coming soon, not connected.
+- Without Supabase configured, data lives in this browser's `localStorage`.
 
 ## Status
 
-The frontend is complete and verified (`next build`, typecheck, all routes serving, hydration checked) and deployed to GitHub Pages. Voice entry works end to end in Chrome and Edge: record → live transcript → parsed entry → confirm → ledger, stock and debts update. An optional WhatsApp message server also handles typed sales and voice notes with a YES/NO confirmation step, backed by 12 passing tests, but WhatsApp is no longer required for the demo.
+Complete and deployed: 19 screens, real accounts and sync on Supabase, live in-browser voice entry (record → transcript → parsed draft → confirm → ledger, stock and debts update), light/dark/system themes, CSV exports and reports. Verified with `next build`, `tsc --noEmit`, live route checks and a Supabase round-trip (sign-in, write, read-back, and an unauthenticated read returning zero rows).
 
 Built during [Zura Hack: Beta Edition](https://zura.com.ng) (7–20 Dec 2026), AI and agents track.
 

@@ -8,8 +8,8 @@ Phase 1 of the build sequence: complete the web frontend before any backend work
 2. Test and approve frontend
 3. Backend architecture
 4. Supabase database and auth
-5. AI voice processing
-6. WhatsApp Business integration
+5. In-browser voice transcription and entry parsing
+6. *(superseded — no messaging channel; voice lives inside the app)*
 7. End-to-end testing
 8. Deployment
 
@@ -47,4 +47,4 @@ npx next start -p 3100
 
 ## Next
 
-Connect `TradeSabiRepo` to Supabase, replace the simulated voice service with the message server's extractor, then wire WhatsApp.
+Done since: `TradeSabiRepo` now has a Supabase implementation (accounts + per-user workspace sync), voice transcription runs in the browser with the local `lib/voice.ts` parser, and the app is deployed on Vercel and GitHub Pages.

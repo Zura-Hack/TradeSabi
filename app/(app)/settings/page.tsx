@@ -335,13 +335,13 @@ export default function SettingsPage() {
       {tab === 'integrations' && (
         <Card>
           <div className="card-head">
-            <div><h2>Integrations</h2><p>Connections that will power TradeSabi once a backend exists.</p></div>
+            <div><h2>Integrations</h2><p>How TradeSabi connects to the services it relies on.</p></div>
           </div>
           <div>
             {[
-              { icon: Plug, name: 'WhatsApp', desc: 'Send receipts and reminders straight to customer chats.', badge: 'Not connected — demo', tone: 'warn' },
-              { icon: Bot, name: 'AI extraction', desc: 'Turns voice notes into structured sales and expenses.', badge: 'Simulated', tone: 'info' },
-              { icon: Database, name: 'Supabase', desc: 'Cloud sync, real accounts and multi-device access.', badge: 'Coming soon', tone: '' },
+              { icon: Bot, name: 'Voice transcription', desc: 'Speech recognition runs in your browser (Chrome or Edge). Audio is never uploaded.', badge: 'Browser', tone: 'info' },
+              { icon: Database, name: 'Supabase', desc: 'Cloud sync, real accounts and multi-device access.', badge: 'Cloud sync', tone: 'ok' },
+              { icon: Plug, name: 'Receipts & reminders', desc: 'Send receipts and payment reminders to customers.', badge: 'Coming soon', tone: '' },
             ].map(row => (
               <div key={row.name} className="list-row" style={{ alignItems: 'flex-start' }}>
                 <span className="kpi-icon blue"><row.icon size={15} /></span>
