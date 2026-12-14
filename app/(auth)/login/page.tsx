@@ -10,7 +10,7 @@ import { deviceKind } from '@/lib/analytics';
 import { Field } from '@/components/ui';
 
 const emailOk = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
-const DEMO_EMAIL = 'olayinkaawal00@gmail.com';
+const DEMO_EMAIL = 'demo@tradesabi.app';
 
 export default function LoginPage() {
   const { actions } = useDb();
@@ -94,7 +94,7 @@ export default function LoginPage() {
       </form>
 
       <div className="note" style={{ marginTop: 18 }}>
-        Demo hint: any email and a 6+ character password works. The demo email is prefilled — no real sign-in happens.
+        Demo account: <b>demo@tradesabi.app</b> / <b>tradesabi123</b> (prefilled email). Sign in and your books follow you on any device.
       </div>
 
       <p className="small muted" style={{ textAlign: 'center', marginTop: 18 }}>
