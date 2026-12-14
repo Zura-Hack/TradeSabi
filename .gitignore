@@ -18,3 +18,5 @@ tsconfig.tsbuildinfo
 # local data
 *.db
 *.sqlite3
+.vercel
+.env*
