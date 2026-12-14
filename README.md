@@ -2,15 +2,16 @@
 
 Voice-note sales bookkeeping for Nigerian market traders.
 
-A trader sends a voice note on WhatsApp — *"I sell three bag rice, forty-five thousand each, Chidi carry two thousand"* — and TradeSabi writes the books: sales, daily total, who owes what, and a receipt reference. No app, no forms, no typing.
+A trader taps record and says — *"I sell three bag rice, forty-five thousand each, Chidi carry two thousand"* — and TradeSabi writes the books: it transcribes the note as they speak, fills in the entry, and the trader confirms it. Sales, daily total, who owes what. No forms, no typing.
 
 ## The problem
 
-Millions of small traders in Nigeria keep their books in their head or a notebook. They cannot tell you today's sales, profit, or how much customers owe them. Existing bookkeeping apps assume literacy in forms, smartphone storage and data — the traders who need it most use WhatsApp.
+Millions of small traders in Nigeria keep their books in their head or a notebook. They cannot tell you today's sales, profit, or how much customers owe them. Existing bookkeeping apps assume comfort with forms and accounting terms, and ask for typing a trader may not want to do with a customer waiting.
 
 ## What it does
 
-- Send a voice note in English or Pidgin, get a confirmed ledger entry back
+- Speak the sale in English or Pidgin; the app transcribes it live and fills in the entry
+- Review and confirm before anything touches the books — uncertain entries never save themselves
 - Daily total, all-time total, and a list of debtors on request
 - Every entry gets a reference code the trader can quote to a customer
 - Inventory and profit are derived from the ledger — no separate module to maintain
@@ -21,7 +22,7 @@ Millions of small traders in Nigeria keep their books in their head or a noteboo
 | --- | --- |
 | `/` | Overview: sales, cash received, outstanding debt, expenses, gross profit, 30-day chart, low stock, recent activity |
 | `/ledger` | Transaction ledger — search, filter by type/status/date/customer, sort, paginate, view/edit/delete, CSV export, record a sale with a line editor |
-| `/voice` | Voice inbox — record or upload a note, review the extracted entry, confirm before it reaches the ledger, inbox history |
+| `/voice` | Voice inbox — record a note, live browser transcription, parsed draft, confirm before it reaches the ledger, inbox history |
 | `/products` | Inventory — stock, cost and selling price, margin, low-stock alerts, stock adjustments with movement history |
 | `/customers` | Customer directory and profiles — purchases, payments, outstanding balance, per-customer payment recording |
 | `/debts` | Open, overdue and settled debts, partial payments against a sale, payment history |
@@ -41,6 +42,8 @@ Light, dark and system themes work across every screen. Keyboard: `Ctrl/Cmd+K` o
 
 Pages cannot run a Node server, so that build is a static export (`GITHUB_PAGES=true` sets `output: "export"` and the `/TradeSabi` base path). All data is in your browser's `localStorage`; Settings → Data → Reset demo data restores the seed.
 
+Voice entry works on the live site in **Chrome or Edge** (desktop or Android): open `/voice`, tap the mic, allow the microphone, and speak. The browser transcribes as you talk — the audio is never uploaded — and the parsed entry opens for confirmation. Firefox and Safari do not support in-browser speech recognition, so the page offers "Type it instead".
+
 ## Run locally
 
 **Web frontend** — needs Node 18.18+.
@@ -49,12 +52,12 @@ Pages cannot run a Node server, so that build is a static export (`GITHUB_PAGES=
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # production build
-npm test           # message-server extractor tests
+npm test           # extractor + ledger tests (message server, optional)
 ```
 
 First load seeds a demo business (Awal Stores): 12 products, 8 customers, 56 days of sales, open debts, three voice notes awaiting confirmation and a handful of notifications. Everything you do is saved in `localStorage`; **Settings → Data → Reset demo data** puts it back.
 
-**Message server** (WhatsApp webhook + SQLite ledger):
+**Optional: WhatsApp message server.** TradeSabi no longer depends on WhatsApp — the app's own voice inbox is the primary path. This small Node service is kept for a future channel: it accepts typed sales and voice notes over WhatsApp, with a SQLite ledger.
 
 ```bash
 cp .env.example .env   # set VERIFY_TOKEN; add WHATSAPP_TOKEN/PHONE_NUMBER_ID to send real messages
@@ -71,7 +74,7 @@ What it does:
 
 Without `LLM_API_KEY` the extractor falls back to a rule-based parser, so text sales work offline. Voice notes need `STT_API_KEY` (OpenAI Whisper by default; any OpenAI-compatible `/audio/transcriptions` endpoint works via `STT_BASE_URL`).
 
-## Deploying the WhatsApp server
+## Optional: deploying the WhatsApp server
 
 GitHub Pages hosts the frontend only — a static export cannot receive webhooks. The message server is a small Docker image:
 
@@ -99,6 +102,7 @@ lib/seed.ts       deterministic demo data
 lib/services.ts   TradeSabiRepo: load/save/reset behind one interface (localStorage today, Supabase later) + Db migrations
 lib/store.tsx     React context + actions; the only place that writes, including recordAuthEvent
 lib/selectors.ts  all derived figures (KPIs, debts, series, best sellers, search)
+lib/voice.ts      speech-to-entry parser used by the voice inbox (spoken numbers, units, customers)
 lib/analytics.ts  login/user analysis over the append-only auth event log (see docs/analytics.md)
 components/       AppShell, theme provider, UI primitives
 app/(app)/        authenticated application screens
@@ -110,15 +114,16 @@ Pages never touch seed arrays or compute totals themselves — they call the sto
 
 ## Demo-only (be honest with judges)
 
-- **The hosted web app is frontend-only.** No backend, database or auth server is connected to it. (The WhatsApp message server in `server/` is real and runs separately — see above.)
-- Voice transcription, confidence scores and AI answers are **simulated**; recorded audio never leaves the browser. The assistant's answers are computed locally from the demo data, not by a model.
+- **The hosted web app is frontend-only.** No backend, database or auth server is connected to it. Your data lives in this browser's `localStorage`. (The optional WhatsApp message server in `server/` is real and runs separately — see above.)
+- **Voice entry is real, not simulated.** The browser's speech-recognition engine transcribes your note as you speak; the audio is not uploaded anywhere. Accuracy for Pidgin and strong accents varies by browser and device, so the parser's confidence score tells the trader which fields to check. Supporting Firefox/Safari would need a server-side Whisper endpoint.
+- The AI assistant's answers are computed locally from your own figures, not by a model.
 - Login, signup and password reset are demo screens — no account is created and no email is sent.
 - Integrations (WhatsApp, AI service, Supabase) show as not connected on purpose.
 - Data lives in this browser's `localStorage`.
 
 ## Status
 
-The complete frontend is implemented and verified (`next build`, typecheck, all routes serving, SSR + hydration checked). The WhatsApp message server handles typed sales, voice notes with a YES/NO confirmation step, and debtor/today questions, with 12 passing tests. Running it against the real Meta test number, then wiring the web app to the same ledger, is next.
+The frontend is complete and verified (`next build`, typecheck, all routes serving, hydration checked) and deployed to GitHub Pages. Voice entry works end to end in Chrome and Edge: record → live transcript → parsed entry → confirm → ledger, stock and debts update. An optional WhatsApp message server also handles typed sales and voice notes with a YES/NO confirmation step, backed by 12 passing tests, but WhatsApp is no longer required for the demo.
 
 Built during [Zura Hack: Beta Edition](https://zura.com.ng) (7–20 Dec 2026), AI and agents track.
 
