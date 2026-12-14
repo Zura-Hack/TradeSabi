@@ -98,7 +98,7 @@ export default function LoginPage() {
       </div>
 
       <p className="small muted" style={{ textAlign: 'center', marginTop: 18 }}>
-        New to TradeSabi? <Link href="/signup">Create an account</Link> <ArrowRight size={12} style={{ verticalAlign: '-1px' }} />
+        Sign-ups are closed in this demo — use the demo account above.
       </p>
     </div>
   );

@@ -30,11 +30,11 @@ export default function WelcomePage() {
       </p>
 
       <div className="stack" style={{ gap: 10 }}>
-        <Link href="/signup" className="btn btn-primary btn-block">
+        <Link href="/login" className="btn btn-primary btn-block">
           <UserPlus size={16} /> Get started
         </Link>
-        <Link href="/login" className="btn btn-secondary btn-block">
-          I already have an account <ArrowRight size={15} />
+        <Link href="/" className="btn btn-secondary btn-block">
+          Open the workspace <ArrowRight size={15} />
         </Link>
         <button className="btn btn-ghost btn-block" onClick={continueDemo}>
           <PlayCircle size={16} /> Continue with demo data
@@ -42,7 +42,7 @@ export default function WelcomePage() {
       </div>
 
       <div className="note" style={{ marginTop: 20 }}>
-        Demo only — accounts are stored in your browser. No server account is created.
+        Demo build — sign in with the shared demo account on the next screen.
       </div>
     </div>
   );
