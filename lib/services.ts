@@ -1,5 +1,6 @@
 import type { AuthEvent, Db, User } from './types';
 import { buildSeed } from './seed';
+import { hasSupabase, supabase, currentUserId } from './supabase';
 
 const KEY = 'tradesabi.db.v1';
 
@@ -54,6 +55,8 @@ export function migrate(input: Db): Db {
  */
 export interface TradeSabiRepo {
   load(): Db | null;
+  /** Async load for remote backends. Demo reads are already synchronous. */
+  ready(): Promise<Db | null>;
   save(db: Db): void;
   reset(): Db;
   clear(): void;
@@ -73,6 +76,7 @@ export const demoRepo: TradeSabiRepo = {
       return null;
     }
   },
+  async ready() { return this.load(); },
   save(db) {
     if (typeof window === 'undefined') return;
     try { window.localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* quota */ }
@@ -86,3 +90,63 @@ export const demoRepo: TradeSabiRepo = {
     if (typeof window !== 'undefined') window.localStorage.removeItem(KEY);
   },
 };
+
+const TABLE = 'workspaces';
+let cache: Db | null = null;
+let userId: string | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** Debounced upsert: one write per burst of edits, not per keystroke. */
+function persist(db: Db) {
+  cache = db;
+  if (!userId) return;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => {
+    const id = userId;
+    if (!id) return;
+    supabase()
+      .from(TABLE)
+      .upsert({ user_id: id, data: db, updated_at: new Date().toISOString() })
+      .then(({ error }) => { if (error) console.error('supabase save failed:', error.message); });
+  }, 800);
+}
+
+/**
+ * Supabase repository. One jsonb row per account: the whole Db shape is saved
+ * as-is, so every page keeps working and swapping backends stays a one-file job.
+ */
+export const supabaseRepo: TradeSabiRepo & { watch(cb: (db: Db | null) => void): () => void } = {
+  load() { return cache; },
+  async ready() {
+    userId = await currentUserId();
+    if (!userId) return null;
+    const { data, error } = await supabase().from(TABLE).select('data').eq('user_id', userId).maybeSingle();
+    if (error) { console.error('supabase load failed:', error.message); return null; }
+    if (!data?.data) return null;
+    const db = migrate(data.data as Db);
+    cache = db.version === DB_VERSION ? db : null;
+    return cache;
+  },
+  save(db) { persist(db); },
+  reset() {
+    const db = buildSeed();
+    persist(db);
+    return db;
+  },
+  clear() {
+    cache = null;
+    if (!userId) return;
+    void supabase().from(TABLE).delete().eq('user_id', userId);
+  },
+  watch(cb) {
+    if (!hasSupabase) return () => {};
+    const { data } = supabase().auth.onAuthStateChange(async (event) => {
+      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT' && event !== 'INITIAL_SESSION') return;
+      cb(await supabaseRepo.ready());
+    });
+    return () => data.subscription.unsubscribe();
+  },
+};
+
+export const activeRepo: TradeSabiRepo = hasSupabase ? supabaseRepo : demoRepo;
+export const remoteSync = hasSupabase;

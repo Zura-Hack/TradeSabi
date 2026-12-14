@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, UserPlus } from 'lucide-react';
 import { useDb } from '@/lib/store';
+import { remoteSync } from '@/lib/services';
+import { supabase } from '@/lib/supabase';
 import { deviceKind } from '@/lib/analytics';
 import { Field } from '@/components/ui';
 
@@ -19,7 +21,7 @@ export default function SignupPage() {
 
   const set = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }));
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: Record<string, string> = {};
     if (!form.name.trim()) next.name = 'Tell us your name.';
@@ -31,14 +33,28 @@ export default function SignupPage() {
     setErrors(next);
     if (Object.keys(next).length) return;
 
-    // Demo only: saves the details to localStorage and moves on to onboarding.
+    if (remoteSync) {
+      const { data, error } = await supabase().auth.signUp({
+        email: form.email.trim(),
+        password: form.password,
+        options: { data: { name: form.name.trim(), business: form.business.trim() } },
+      });
+      if (error) { setErrors({ email: error.message }); return; }
+      if (!data.session) {
+        actions.toast('Account created — confirm your email, then sign in');
+        router.push('/login');
+        return;
+      }
+    }
+
+    // Local mirror of the profile so the workspace has a name before the first sync.
     actions.updateUser({ name: form.name.trim(), email: form.email.trim() });
     actions.updateBusiness({ name: form.business.trim() });
     actions.recordAuthEvent({
-      kind: 'signup', email: form.email.trim(), method: 'demo', success: true,
+      kind: 'signup', email: form.email.trim(), method: remoteSync ? 'supabase' : 'demo', success: true,
       device: deviceKind(), source: 'signup_page',
     });
-    actions.toast('Account details saved — demo only');
+    actions.toast(remoteSync ? 'Account created' : 'Account details saved — demo only');
     router.push('/setup');
   };
 

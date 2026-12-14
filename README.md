@@ -93,13 +93,39 @@ Environment variables to set on the host: `WHATSAPP_TOKEN`, `PHONE_NUMBER_ID`, `
 
 The Meta test number can message up to five verified recipients without business verification, which is enough for a demo. For the video: text a sale, record a voice note, reply `YES`, then ask `who owes me`.
 
+## Optional: Supabase backend (real accounts and sync)
+
+Out of the box the app stores everything in `localStorage`, which is what the hosted demo does. Set two public environment variables and it becomes a real multi-device app: accounts, sign-in, and one workspace row per user in Postgres, protected by row-level security.
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor**, paste `supabase/schema.sql`, run it. That creates the `workspaces` table and its "own workspace" policy.
+3. Copy **Project URL** and the **anon public** key from **Project Settings → API**.
+4. Locally, put them in `.env.local`:
+
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+   ```
+
+5. For the live site, add the same two names under **Settings → Secrets and variables → Actions → Variables** and push. The Pages workflow passes them into the build.
+
+How it behaves:
+
+- Sign up or sign in on `/signup` or `/login`; the account is real, the password never touches our code.
+- The workspace (transactions, products, customers, settings, everything) is saved as one document per user and reloaded on any device after sign-in.
+- Saves are debounced, so a burst of edits writes once.
+- With the variables unset, the app silently falls back to the localStorage demo and keeps working. Nothing breaks if you skip this section.
+- If email confirmation is enabled in Supabase (default), sign-up returns you to `/login` with a "confirm your email" message.
+
+The anon key is designed to be public in the browser; the policy is what stops another user from reading your row. Never put the `service_role` key in `NEXT_PUBLIC_*`.
+
 ## Architecture
 
 ```
 lib/types.ts      data model — money is integer naira everywhere
 lib/format.ts     naira/date formatting, CSV download, ids, growth
 lib/seed.ts       deterministic demo data
-lib/services.ts   TradeSabiRepo: load/save/reset behind one interface (localStorage today, Supabase later) + Db migrations
+lib/services.ts   TradeSabiRepo: load/save/reset behind one interface (localStorage or Supabase) + Db migrations
 lib/store.tsx     React context + actions; the only place that writes, including recordAuthEvent
 lib/selectors.ts  all derived figures (KPIs, debts, series, best sellers, search)
 lib/voice.ts      speech-to-entry parser used by the voice inbox (spoken numbers, units, customers)
@@ -114,12 +140,12 @@ Pages never touch seed arrays or compute totals themselves — they call the sto
 
 ## Demo-only (be honest with judges)
 
-- **The hosted web app is frontend-only.** No backend, database or auth server is connected to it. Your data lives in this browser's `localStorage`. (The optional WhatsApp message server in `server/` is real and runs separately — see above.)
+- **The hosted web app ships without a backend by default.** Set the two Supabase variables to turn on real accounts and sync; without them data lives in this browser's `localStorage`. (The optional WhatsApp message server in `server/` is separate.)
 - **Voice entry is real, not simulated.** The browser's speech-recognition engine transcribes your note as you speak; the audio is not uploaded anywhere. Accuracy for Pidgin and strong accents varies by browser and device, so the parser's confidence score tells the trader which fields to check. Supporting Firefox/Safari would need a server-side Whisper endpoint.
 - The AI assistant's answers are computed locally from your own figures, not by a model.
 - Login, signup and password reset are demo screens — no account is created and no email is sent.
 - Integrations (WhatsApp, AI service, Supabase) show as not connected on purpose.
-- Data lives in this browser's `localStorage`.
+- Data lives in this browser's `localStorage` unless Supabase is configured.
 
 ## Status
 

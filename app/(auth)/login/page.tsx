@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, LogIn } from 'lucide-react';
 import { useDb } from '@/lib/store';
+import { remoteSync } from '@/lib/services';
+import { supabase } from '@/lib/supabase';
 import { deviceKind } from '@/lib/analytics';
 import { Field } from '@/components/ui';
 
@@ -19,7 +21,7 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errors = {};
     if (!emailOk(email)) next.email = 'Enter a valid email address.';
@@ -34,13 +36,25 @@ export default function LoginPage() {
       return;
     }
 
-    // Demo only: no server, no session token — the sign in is written to the
-    // local auth log so login activity can be analysed later.
+    if (remoteSync) {
+      const { error } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
+      if (error) {
+        setErrors({ password: error.message });
+        actions.recordAuthEvent({
+          kind: 'failed_login', email: email.trim(), method: 'password', success: false,
+          device: deviceKind(), source: 'login_page', reason: 'server_rejected',
+        });
+        return;
+      }
+      actions.updateUser({ email: email.trim() });
+    }
+
+    // Without Supabase this is a local demo sign-in, logged for analysis only.
     actions.recordAuthEvent({
-      kind: 'login', email: email.trim(), method: 'password', success: true,
+      kind: 'login', email: email.trim(), method: remoteSync ? 'supabase' : 'password', success: true,
       device: deviceKind(), source: 'login_page',
     });
-    actions.toast('Signed in — demo mode');
+    actions.toast(remoteSync ? 'Signed in' : 'Signed in — demo mode');
     router.push('/');
   };
 

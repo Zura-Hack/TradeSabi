@@ -130,7 +130,7 @@ export type AuthEventKind =
   | 'password_forgot'
   | 'password_reset';
 
-export type AuthMethod = 'password' | 'demo' | 'session';
+export type AuthMethod = 'password' | 'demo' | 'session' | 'supabase';
 
 export type DeviceKind = 'mobile' | 'tablet' | 'desktop';
 

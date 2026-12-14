@@ -5,7 +5,7 @@ import type {
   Settings, Supplier, Transaction, VoiceItem,
 } from './types';
 import { buildSeed } from './seed';
-import { demoRepo } from './services';
+import { activeRepo, supabaseRepo, remoteSync } from './services';
 import { todayISO, uid } from './format';
 
 type Toast = { id: string; text: string; kind: 'ok' | 'error' };
@@ -49,14 +49,19 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
   const loaded = useRef(false);
 
   useEffect(() => {
-    const saved = demoRepo.load();
-    if (saved) setDb(saved);
-    setHydrated(true);
-    loaded.current = true;
+    let alive = true;
+    activeRepo.ready().then(saved => {
+      if (!alive) return;
+      if (saved) setDb(saved);
+      setHydrated(true);
+      loaded.current = true;
+    });
+    const stop = remoteSync ? supabaseRepo.watch(next => { if (next) setDb(next); }) : () => {};
+    return () => { alive = false; stop(); };
   }, []);
 
   useEffect(() => {
-    if (loaded.current) demoRepo.save(db);
+    if (loaded.current) activeRepo.save(db);
   }, [db]);
 
   const toast = useCallback((text: string, kind: 'ok' | 'error' = 'ok') => {
@@ -310,6 +315,7 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
       },
 
       signOut() {
+        if (remoteSync) void import('./supabase').then(m => m.supabase().auth.signOut());
         setDb(prev => {
           const event: AuthEvent = {
             id: uid('AU'), kind: 'logout', email: prev.user.email, userId: prev.user.id,
@@ -324,7 +330,7 @@ export function DbProvider({ children }: { children: React.ReactNode }) {
       },
 
       resetDemo() {
-        setDb(demoRepo.reset());
+        setDb(activeRepo.reset());
       },
 
       toast,
