@@ -20,3 +20,8 @@ create policy "own workspace"
   for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Table privileges. RLS decides which rows; these decide whether the role may
+-- touch the table at all. anon can only ever see nothing (auth.uid() is null).
+grant select on public.workspaces to anon;
+grant select, insert, update, delete on public.workspaces to authenticated;

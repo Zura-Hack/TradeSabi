@@ -98,7 +98,8 @@ The Meta test number can message up to five verified recipients without business
 Out of the box the app stores everything in `localStorage`, which is what the hosted demo does. Set two public environment variables and it becomes a real multi-device app: accounts, sign-in, and one workspace row per user in Postgres, protected by row-level security.
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor**, paste `supabase/schema.sql`, run it. That creates the `workspaces` table and its "own workspace" policy.
+2. Open **SQL Editor**, paste `supabase/schema.sql`, run it. That creates the `workspaces` table, its "own workspace" policy and the table grants.
+3. In **Authentication → Sign In / Providers → Email**, turn **Confirm email** off for the demo. Otherwise every sign-up also sends a mail, and Supabase's built-in mailer rate-limits quickly (judges would see "email rate limit exceeded").
 3. Copy **Project URL** and the **anon public** key from **Project Settings → API**.
 4. Locally, put them in `.env.local`:
 
